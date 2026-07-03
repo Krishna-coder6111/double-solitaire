@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#0a4d33">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<title>Double Solitaire</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<header id="topbar">
+  <div class="brand">♠♥ Double Solitaire</div>
+  <div id="netstatus" class="hidden"><span class="dot"></span><span id="netlabel"></span></div>
+</header>
+
+<main>
+  <section id="scr-menu" class="screen">
+    <h1>Double<br>Solitaire</h1>
+    <p class="tag">Two decks. Shared foundations. No turns — it's a race.</p>
+
+    <label class="field">Your name
+      <input id="in-name" maxlength="12" placeholder="e.g. Krishna" autocomplete="off">
+    </label>
+
+    <div class="panel">
+      <div class="opt-row">
+        <span>Draw from stock:</span>
+        <label><input type="radio" name="draw" value="1" checked> 1 card</label>
+        <label><input type="radio" name="draw" value="3"> 3 cards</label>
+      </div>
+      <button id="btn-create" class="big primary">Create game</button>
+    </div>
+
+    <div class="panel">
+      <label class="field">Game code
+        <input id="in-code" maxlength="4" placeholder="ABCD" autocapitalize="characters" autocomplete="off">
+      </label>
+      <button id="btn-join" class="big">Join game</button>
+    </div>
+
+    <p class="links">
+      <a href="#" id="btn-help">How to play</a> &nbsp;·&nbsp;
+      <a href="#" id="btn-hotseat">Practice (control both hands)</a>
+    </p>
+  </section>
+
+  <section id="scr-wait" class="screen hidden">
+    <h2>Waiting for your friend…</h2>
+    <div id="bigcode"></div>
+    <p>Send her this link — it fills in the code for her:</p>
+    <div id="sharelink" class="mono"></div>
+    <button id="btn-share" class="big primary">Share invite</button>
+    <button id="btn-cancel" class="big">Cancel</button>
+  </section>
+
+  <section id="scr-game" class="screen hidden">
+    <div id="scorebar">
+      <span id="score-me" class="chip chip-me"></span>
+      <span id="lastact"></span>
+      <span id="score-opp" class="chip chip-opp"></span>
+    </div>
+    <div id="foundations"></div>
+    <div id="mywrap"></div>
+    <div id="actions">
+      <button id="btn-stuck"></button>
+      <button id="btn-help2" title="How to play">?</button>
+    </div>
+    <div id="opphead"></div>
+    <div id="oppwrap" class="mini"></div>
+  </section>
+</main>
+
+<div id="overlay" class="hidden"><div id="overlay-card"></div></div>
+<div id="toast" class="hidden"></div>
+
+<script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+<script src="game.js"></script>
+<script src="ui.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
