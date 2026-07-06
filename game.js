@@ -46,6 +46,7 @@
       ended: false,
       winner: null,      // 'A' | 'B' | 'tie'
       endReason: null,   // 'out' | 'stuck'
+      paused: null,      // null | 'A' | 'B' (who paused; only they may resume)
       stuck: { A: false, B: false },
       foundations: [[], [], [], [], [], [], [], []],
       players: {},
@@ -109,12 +110,27 @@
    *   {t:'draw'}
    *   {t:'move', from:{z:'w'}|{z:'t',col,idx}, to:{z:'f',p}|{z:'t',col}}
    *   {t:'stuck', val:boolean}
+   *   {t:'pause', val:boolean}   — pause freezes BOTH players; only the pauser may resume
    */
   function applyMove(st, pid, mv) {
     if (!st || !mv) return { ok: false, reason: 'Bad move' };
     if (st.ended) return { ok: false, reason: 'The game is over' };
     const p = st.players[pid];
     if (!p) return { ok: false, reason: 'Unknown player' };
+
+    if (mv.t === 'pause') {
+      if (mv.val) {
+        if (st.paused) return { ok: false, reason: 'Already paused' };
+        st.paused = pid;
+      } else {
+        if (!st.paused) return { ok: false, reason: 'Not paused' };
+        if (st.paused !== pid) return { ok: false, reason: 'Only the player who paused can resume' };
+        st.paused = null;
+      }
+      st.seq++;
+      return { ok: true };
+    }
+    if (st.paused) return { ok: false, reason: 'Game is paused' };
 
     if (mv.t === 'draw') {
       let recycled = false;

@@ -15,6 +15,8 @@ const UI = (() => {
     else cls.push('down', 'back-' + c.o);
     if (opts.sel) cls.push('sel');
     const attrs = [];
+    // Stable identity for move animations (the stock's generic back card has no rank).
+    if (c.r) attrs.push(`data-key="${c.o}${c.s}-${c.r}"`);
     if (opts.loc) attrs.push(`data-loc="${opts.loc}"`);
     if (opts.board) attrs.push(`data-board="${opts.board}"`);
     if (opts.style) attrs.push(`style="${opts.style}"`);
@@ -97,9 +99,62 @@ const UI = (() => {
     b.style.marginLeft = Math.max(0, (wrap.clientWidth - b.offsetWidth * scale) / 2) + 'px';
   }
 
+  // ---------- animations (FLIP: measure before/after the innerHTML swap) ----------
+  function snapPositions() {
+    const m = new Map();
+    for (const el of document.querySelectorAll('#scr-game .card[data-key]')) {
+      const r = el.getBoundingClientRect();
+      if (r.width) m.set(el.dataset.key, { x: r.left, y: r.top, w: r.width, up: el.classList.contains('up') });
+    }
+    return m;
+  }
+
+  function animateFrom(prev) {
+    // prev empty = first paint of a deal/join — don't animate 100 cards at once
+    if (!prev || !prev.size || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    let flipDelay = 0;
+    for (const el of document.querySelectorAll('#scr-game .card[data-key]')) {
+      const now = el.getBoundingClientRect();
+      if (!now.width) continue;
+      const old = prev.get(el.dataset.key);
+      const isUp = el.classList.contains('up');
+
+      if (!old) {
+        // Newly visible card: drawn off the stock onto the waste → flip it over.
+        if (isUp && el.closest('.waste')) {
+          el.style.animationDelay = flipDelay + 'ms';
+          el.classList.add('anim-flip');
+          flipDelay += 70; // stagger a draw-3
+        }
+        continue;
+      }
+
+      // Card slid somewhere else → glide from its old screen position.
+      // Divide by on-screen scale so the translate is right inside the 0.55× mini board,
+      // and scale the card itself when it flies between the mini board and the foundations.
+      const scale = now.width / el.offsetWidth || 1;
+      const dx = (old.x - now.x) / scale, dy = (old.y - now.y) / scale;
+      if (Math.abs(dx) > 2 || Math.abs(dy) > 2) {
+        el.style.transformOrigin = 'top left';
+        el.style.transition = 'none';
+        el.style.transform = `translate(${dx}px, ${dy}px) scale(${old.w / now.w})`;
+        el.style.zIndex = 20;
+        void el.offsetWidth;
+        el.style.transition = 'transform .22s ease';
+        el.style.transform = '';
+        el.addEventListener('transitionend', () => {
+          el.style.transition = ''; el.style.zIndex = ''; el.style.transformOrigin = '';
+        }, { once: true });
+      } else if (!old.up && isUp) {
+        el.classList.add('anim-flip'); // revealed in place (end of a run move)
+      }
+    }
+  }
+
   function renderGame(app) {
     const st = app.state;
     if (!st) return;
+    const prev = snapPositions();
     document.getElementById('foundations').innerHTML = foundationsHTML(st);
     document.getElementById('mywrap').innerHTML = boardHTML(st, app.myId, true, app.sel);
 
@@ -116,6 +171,7 @@ const UI = (() => {
       wrap.innerHTML = boardHTML(st, opp, false, null);
       fitMini(wrap);
     }
+    animateFrom(prev);
   }
 
   return { renderGame, esc, cardName: c => R[c.r] + S[c.s] };

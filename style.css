@@ -151,6 +151,21 @@ button.big:active { transform: scale(.98); }
 }
 .card.sel { outline: 3px solid var(--gold); outline-offset: -1px; z-index: 2; }
 
+/* animations */
+.pile, .tcol { perspective: 500px; }
+@keyframes cardflip {
+  from { transform: rotateY(88deg); }
+  to   { transform: rotateY(0); }
+}
+.card.anim-flip { animation: cardflip .28s ease-out; animation-fill-mode: backwards; }
+@keyframes chipbump {
+  50% { transform: scale(1.18); }
+}
+.chip.bump { animation: chipbump .35s ease; }
+@media (prefers-reduced-motion: reduce) {
+  .card, .chip { animation: none !important; transition: none !important; }
+}
+
 /* actions row */
 #actions { display: flex; gap: 8px; padding: 10px 2px 4px; }
 #actions button {
@@ -159,6 +174,9 @@ button.big:active { transform: scale(.98); }
 }
 #btn-stuck.warn { background: #b45309; }
 #btn-help2 { width: 38px; }
+#btn-pause { margin-left: auto; }
+
+#overlay-card .dim { opacity: .7; font-size: 14px; }
 
 /* opponent mini view */
 #opphead { font-size: 12px; opacity: .85; padding: 8px 2px 2px; font-weight: 600; }

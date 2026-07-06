@@ -190,4 +190,32 @@ t('no moves accepted after the game ends', () => {
   assert.strictEqual(Game.applyMove(st, 'A', { t: 'draw' }).ok, false);
 });
 
+t('pause freezes both players', () => {
+  const st = Game.newGame(6, 1);
+  assert.strictEqual(Game.applyMove(st, 'A', { t: 'pause', val: true }).ok, true);
+  assert.strictEqual(st.paused, 'A');
+  assert.strictEqual(Game.applyMove(st, 'A', { t: 'draw' }).ok, false, 'pauser cannot play either');
+  assert.strictEqual(Game.applyMove(st, 'B', { t: 'draw' }).ok, false, 'other player cannot play');
+  assert.strictEqual(Game.applyMove(st, 'B', { t: 'stuck', val: true }).ok, false, 'stuck is blocked too');
+});
+
+t('only the pauser can resume; play works again after', () => {
+  const st = Game.newGame(6, 1);
+  Game.applyMove(st, 'B', { t: 'pause', val: true });
+  assert.strictEqual(Game.applyMove(st, 'A', { t: 'pause', val: false }).ok, false, 'A cannot resume B\'s pause');
+  assert.strictEqual(Game.applyMove(st, 'B', { t: 'pause', val: false }).ok, true);
+  assert.strictEqual(st.paused, null);
+  assert.strictEqual(Game.applyMove(st, 'A', { t: 'draw' }).ok, true);
+});
+
+t('cannot double-pause, resume when not paused, or pause a finished game', () => {
+  const st = Game.newGame(6, 1);
+  assert.strictEqual(Game.applyMove(st, 'A', { t: 'pause', val: false }).ok, false, 'not paused yet');
+  Game.applyMove(st, 'A', { t: 'pause', val: true });
+  assert.strictEqual(Game.applyMove(st, 'B', { t: 'pause', val: true }).ok, false, 'already paused');
+  const st2 = Game.newGame(6, 1);
+  st2.ended = true;
+  assert.strictEqual(Game.applyMove(st2, 'A', { t: 'pause', val: true }).ok, false);
+});
+
 console.log(`\n${passed} tests passed`);

@@ -7,9 +7,16 @@ free to host on GitHub Pages.
 ## How multiplayer works
 
 The game connects your two phones **directly to each other** with WebRTC
-([PeerJS](https://peerjs.com)). A free public broker (PeerJS Cloud) is used only
-for the initial handshake — after that, moves travel phone-to-phone. That's why
-this can live on GitHub Pages, which can't run servers.
+([PeerJS](https://peerjs.com), vendored in `vendor/`). A free public broker
+(PeerJS Cloud) is used only for the initial handshake — after that, moves travel
+phone-to-phone. That's why this can live on GitHub Pages, which can't run
+servers.
+
+NAT traversal is STUN-only (Google + Cloudflare). That connects the vast
+majority of home/wifi networks; if both phones sit behind strict carrier NATs
+you'd need a TURN relay — there is a commented slot for TURN credentials in
+`app.js` (free tiers: metered.ca, expressturn.com). The formerly-used free
+`openrelay.metered.ca` relay was shut down.
 
 - The person who taps **Create game** is the host; their phone is the referee
   (it validates every move, so the two screens can't disagree).
@@ -28,12 +35,18 @@ this can live on GitHub Pages, which can't run servers.
   choice at game creation), stock recycles when empty.
 - Play out all 52 of your cards → instant win. If you're both hopelessly stuck,
   each taps **I'm stuck** — most cards on the foundations wins.
+- **⏸ Pause** freezes the game for *both* players (the referee rejects every
+  move while paused). Only the player who paused can resume.
 
 ## Controls (phone)
 
 - **Tap a card** to pick it up (it highlights), **tap where it goes** to move it.
-- **Tap a picked-up card again** to send it to a foundation automatically.
+- **Tap a picked-up card again** (i.e. double-tap) to send it to a foundation
+  automatically.
 - Tap the deck to draw. Your friend's board updates live in the panel below yours.
+- Moves animate — cards flip over when drawn/revealed and glide to where they
+  land (on your friend's mini board too, so you can see what she just did).
+  Honors `prefers-reduced-motion`.
 
 ## Deploy to GitHub Pages
 
@@ -82,6 +95,8 @@ Then open `http://localhost:5173`.
 
 - **"Can't reach the matchmaking server"** — the PeerJS Cloud broker is
   unreachable; check the internet connection and reload.
-- **Stuck on "Connecting…"** — rare NAT combinations block the direct
-  connection; usually switching one phone between Wi-Fi and cellular fixes it.
+- **Stuck on "Connecting…"** — the broker found the game but the phones can't
+  reach each other (strict NAT, usually mobile data). Try putting both phones
+  on Wi-Fi, or switch one between Wi-Fi and cellular. If it never works on
+  your networks, add TURN credentials in `app.js` (see above).
 - Both players just need the page URL — no install, works in Safari/Chrome.

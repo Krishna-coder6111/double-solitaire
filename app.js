@@ -12,10 +12,13 @@
   const ICE = {
     iceServers: [
       { urls: ['stun:stun.l.google.com:19302', 'stun:stun1.l.google.com:19302'] },
-      // Free TURN relay so cellular <-> wifi connections still work behind strict NATs.
-      { urls: 'turn:openrelay.metered.ca:80', username: 'openrelayproject', credential: 'openrelayproject' },
-      { urls: 'turn:openrelay.metered.ca:443', username: 'openrelayproject', credential: 'openrelayproject' },
-      { urls: 'turn:openrelay.metered.ca:443?transport=tcp', username: 'openrelayproject', credential: 'openrelayproject' },
+      { urls: 'stun:stun.cloudflare.com:3478' },
+      // No TURN relay: the free openrelay.metered.ca service shut down (dead servers
+      // here stall ICE for seconds and then fail anyway). STUN alone connects the
+      // vast majority of home/wifi networks. If both phones are on strict carrier
+      // NATs and can't connect, create a free TURN account (metered.ca or
+      // expressturn.com) and add its credentials here:
+      // { urls: 'turn:HOST:443', username: 'USER', credential: 'PASS' },
     ],
   };
 
@@ -36,13 +39,15 @@
   window.App = App; // for debugging
 
   // ---------- tiny utils ----------
-  function toast(msg) {
+  function toast(msg, ms) {
     const t = $('#toast');
     t.textContent = msg;
     t.classList.remove('hidden');
     clearTimeout(toast._t);
-    toast._t = setTimeout(() => t.classList.add('hidden'), 2000);
+    toast._t = setTimeout(() => t.classList.add('hidden'), ms || 2000);
   }
+  function bump(el) { el.classList.remove('bump'); void el.offsetWidth; el.classList.add('bump'); }
+  function buzz() { try { navigator.vibrate && navigator.vibrate(60); } catch (_) {} }
   function show(id) {
     $$('.screen').forEach(s => s.classList.add('hidden'));
     $(id).classList.remove('hidden');
@@ -75,7 +80,8 @@
     UI.renderGame(App);
     updateChrome();
     if (App.state.ended) showOverlay('over');
-    else if (App.overlayKind === 'over') hideOverlay();
+    else if (App.state.paused) showOverlay('paused');
+    else if (App.overlayKind === 'over' || App.overlayKind === 'paused') hideOverlay();
   }
 
   function updateChrome() {
@@ -83,8 +89,14 @@
     const me = App.myId, op = oppId();
     const meName = App.role === 'hotseat' ? 'Player A' : App.names[me] + ' (you)';
     const opName = App.role === 'hotseat' ? 'Player B' : App.names[op];
-    $('#score-me').textContent = `${meName}: ${Game.score(st, me)}`;
-    $('#score-opp').textContent = `${opName}: ${Game.score(st, op)}`;
+    const sMe = Game.score(st, me), sOp = Game.score(st, op);
+    $('#score-me').textContent = `${meName}: ${sMe}`;
+    $('#score-opp').textContent = `${opName}: ${sOp}`;
+    if (App._scores) {
+      if (sMe > App._scores.me) bump($('#score-me'));
+      if (sOp > App._scores.op) bump($('#score-opp'));
+    }
+    App._scores = { me: sMe, op: sOp };
     $('#lastact').textContent = App.lastAct;
     const sb = $('#btn-stuck');
     if (App.role === 'hotseat') sb.classList.add('hidden');
@@ -93,6 +105,7 @@
       sb.textContent = st.stuck[me] ? 'Stuck ✓ (tap to undo)' : "I'm stuck";
       sb.classList.toggle('warn', st.stuck[me]);
     }
+    $('#btn-pause').classList.toggle('hidden', App.role === 'hotseat');
     let oppLabel = App.role === 'hotseat' ? 'Player B' : `${opName}'s board`;
     if (st.stuck[op]) oppLabel += ' · STUCK';
     if (App.role !== 'hotseat' && !App.connected) oppLabel += ' · disconnected';
@@ -129,13 +142,24 @@
       const rb = $('#btn-reconnect');
       if (rb) rb.onclick = () => { hideOverlay(); joinGame(App.code); };
       $('#btn-menu').onclick = () => location.href = location.pathname;
+    } else if (kind === 'paused') {
+      const by = App.state.paused;
+      const mine = App.role === 'hotseat' || by === App.myId;
+      const who = App.role === 'hotseat' ? 'Player ' + by : (mine ? 'You' : App.names[by]);
+      card.innerHTML = `<h2>⏸ Paused</h2>
+        <p>${UI.esc(who)} paused the game — nobody can move.</p>
+        ${mine ? '<button id="btn-resume" class="big primary">Resume</button>'
+               : `<p class="dim">Only ${UI.esc(who)} can resume.</p>`}`;
+      const rb = $('#btn-resume');
+      if (rb) rb.onclick = () => doAct({ t: 'pause', val: false }, by);
     } else if (kind === 'help') {
       card.innerHTML = `<h2>How to play</h2>
         <ul class="help">
           <li>You each play your own solitaire deal — <b>no turns, it's a race</b>.</li>
           <li>The 8 foundation piles at the top are <b>shared</b>: either player can play an Ace there, then 2, 3, … up to King, by suit. Cards you place score for <b>you</b>.</li>
           <li>On your own board: stack downward, alternating red/black. Only a King fills an empty column. Tap the deck to draw.</li>
-          <li><b>Tap a card</b> to pick it up, then <b>tap where it goes</b>. Tap a picked-up card <b>again</b> to send it to a foundation.</li>
+          <li><b>Tap a card</b> to pick it up, then <b>tap where it goes</b>. Tap a picked-up card <b>again</b> (a quick double-tap) to send it to a foundation.</li>
+          <li><b>⏸ Pause</b> freezes the game for both of you — only whoever paused can resume.</li>
           <li>Play all 52 of your cards and you win instantly. If you're both hopelessly stuck, tap <i>I'm stuck</i> — when both agree, the higher foundation count wins.</li>
         </ul>
         <button id="btn-closehelp" class="big primary">Got it</button>`;
@@ -157,6 +181,7 @@
     const n = App.role === 'hotseat' ? 'Player ' + pid : App.names[pid] || pid;
     if (mv.t === 'draw') return res.recycled ? `${n} flipped the stock over` : `${n} drew from the stock`;
     if (mv.t === 'stuck') return mv.val ? `${n} is stuck` : `${n} kept going`;
+    if (mv.t === 'pause') return mv.val ? `${n} paused the game` : `${n} resumed the game`;
     if (mv.t === 'move' && res.moved) {
       const c = res.moved;
       const nm = Game.RANK_CH[c.r] + Game.SUIT_CH[c.s];
@@ -172,6 +197,7 @@
     const res = Game.applyMove(st, pid, mv);
     if (!res.ok) {
       toast(res.reason);
+      buzz();
       if (onFail) onFail();
       renderAll();
       return;
@@ -362,10 +388,18 @@
     peer.on('open', () => {
       const conn = peer.connect(ID_PREFIX + code, { reliable: true });
       App.conn = conn;
-      conn.on('open', () => conn.send({ t: 'hello', name: App.names.B }));
+      conn.on('open', () => { clearTimeout(App._connT); conn.send({ t: 'hello', name: App.names.B }); });
       conn.on('data', onGuestData);
       conn.on('close', onPeerGone);
       conn.on('error', onPeerGone);
+      conn.on('iceStateChanged', s => {
+        if (s === 'failed') toast("Your networks won't connect directly — try switching one phone between Wi-Fi and mobile data, then Reconnect.", 6000);
+      });
+      // The broker found the game but the phones can't reach each other.
+      clearTimeout(App._connT);
+      App._connT = setTimeout(() => {
+        if (!App.connected) toast('Still connecting… if one phone is on mobile data, try putting both on Wi-Fi.', 6000);
+      }, 12000);
     });
     peer.on('error', e => {
       if (e.type === 'peer-unavailable') toast('No game found with code ' + code);
@@ -459,6 +493,10 @@
   $('#btn-stuck').addEventListener('click', () => {
     if (!App.state || App.state.ended) return;
     doAct({ t: 'stuck', val: !App.state.stuck[App.myId] }, App.myId);
+  });
+  $('#btn-pause').addEventListener('click', () => {
+    if (!App.state || App.state.ended || App.state.paused) return;
+    doAct({ t: 'pause', val: true }, App.myId);
   });
   $('#btn-cancel').addEventListener('click', () => location.href = location.pathname);
   $('#btn-share').addEventListener('click', async () => {
